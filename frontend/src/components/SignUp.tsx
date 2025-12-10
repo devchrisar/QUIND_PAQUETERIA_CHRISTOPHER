@@ -20,7 +20,7 @@ const SignUp: React.FC = () => {
   const navigate = useNavigate();
 
   const handlePackageClick = (id: string) => {
-    // 👈 Función para manejar el clic de los paquetes en la lista y navegar
+    // manejador clic de los paquetes en la lista y navegar
     navigate(`/track-delivery/${id}`);
   };
 
@@ -34,13 +34,13 @@ const SignUp: React.FC = () => {
     defaultValues: {
       recipientName: "",
       address: "",
-      status: "CREADO",
+      status: "CREATED",
     },
     mode: "onBlur",
   });
 
-  //!! API CAMBIAR
-  const API_BASE_URL = "http://localhost:3000/api";
+  //!! API
+  const API_BASE_URL = "http://localhost:3001/api";
 
   useEffect(() => {
     fetchPackages();
@@ -49,38 +49,15 @@ const SignUp: React.FC = () => {
   const fetchPackages = async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/paquetes`);
-      if (response.ok) {
-        const data = await response.json();
-        setPackages(data);
+      if (!response.ok) {
+        throw new Error(`Error HTTP: ${response.status}`);
       }
+      const data = await response.json();
+      setPackages(data);
     } catch (error) {
-      console.error("Error loading packages:", error);
+      console.error("Error cargando paquetes:", error);
       toast.error("Error al cargar los paquetes");
-
-      // Datos de ejemplo para desarrollo
-      setPackages([
-        {
-          id: "1",
-          recipientName: "Juan Pérez",
-          address: "Av. Principal 123, Lima",
-          status: "ENTREGADO",
-          createdAt: "2024-01-15T10:30:00Z",
-        },
-        {
-          id: "2",
-          recipientName: "María García",
-          address: "Calle Secundaria 456, Arequipa",
-          status: "EN_TRANSITO",
-          createdAt: "2024-01-16T14:20:00Z",
-        },
-        {
-          id: "3",
-          recipientName: "Carlos López",
-          address: "Jr. Comercio 789, Trujillo",
-          status: "CREADO",
-          createdAt: "2024-01-17T09:15:00Z",
-        },
-      ]);
+      setPackages([]);
     } finally {
       setIsLoading(false);
     }
@@ -94,35 +71,29 @@ const SignUp: React.FC = () => {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          recipientName: formData.recipientName,
+          address: formData.address,
+        }),
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success("¡Paquete creado exitosamente!");
-        reset(); // Limpia el formulario después del éxito
-        fetchPackages(); // Recargar lista
-      } else {
-        toast.error(`Error: ${data.message || "Error al crear paquete"}`);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Error al crear paquete");
       }
-    } catch (error) {
-      console.error("Error creating package:", error);
-      toast.error("Error de conexión. Por favor, inténtalo más tarde.");
 
-      // Simular creación exitosa en desarrollo
-      const newPackage = {
-        ...formData,
-        id: Date.now().toString(),
-        createdAt: new Date().toISOString(),
-      };
-      setPackages((prev) => [newPackage, ...prev]);
-      toast.success("¡Paquete creado exitosamente! (Simulado)");
+      const data = await response.json();
+      toast.success("¡Paquete creado exitosamente!");
       reset();
+      fetchPackages(); // Recargar lista desde el backend
+    } catch (error) {
+      console.error("Error creando paquete:", error);
+      toast.error(error instanceof Error ? error.message : "Error de conexión");
     } finally {
       setIsSubmitting(false);
     }
   };
+
 
   const handleStatusChange = async (
     id: string,
@@ -130,7 +101,7 @@ const SignUp: React.FC = () => {
   ) => {
     let nextStatus: PackageData["status"];
     switch (currentStatus) {
-      case "CREADO":
+      case "CREATED":
         nextStatus = "EN_TRANSITO";
         break;
       case "EN_TRANSITO":
@@ -147,33 +118,29 @@ const SignUp: React.FC = () => {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({ 
+          status: nextStatus,
+          location: "Ubicación actualizada",
+          notes: `Estado cambiado a ${nextStatus}`
+        }),
       });
 
-      if (response.ok) {
-        toast.success(`Estado actualizado a: ${nextStatus}`);
-        fetchPackages(); // Recargar lista
-      } else {
-        const data = await response.json();
-        toast.error(`Error: ${data.message || "Error al actualizar estado"}`);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Error al actualizar estado");
       }
-    } catch (error) {
-      console.error("Error updating status:", error);
-      toast.error("Error de conexión");
 
-      // Simular actualización en desarrollo
-      setPackages((prev) =>
-        prev.map((pkg) =>
-          pkg.id === id ? { ...pkg, status: nextStatus } : pkg
-        )
-      );
-      toast.success(`Estado actualizado a: ${nextStatus} (Simulado)`);
+      toast.success(`Estado actualizado a: ${nextStatus}`);
+      fetchPackages(); // Recargar lista desde el backend
+    } catch (error) {
+      console.error("Error actualizando estado:", error);
+      toast.error(error instanceof Error ? error.message : "Error de conexión");
     }
   };
 
   const getStatusIcon = (status: PackageData["status"]) => {
     switch (status) {
-      case "CREADO":
+      case "CREATED":
         return <Package className="w-5 h-5 text-blue-500" />;
       case "EN_TRANSITO":
         return <Truck className="w-5 h-5 text-yellow-500" />;
@@ -184,7 +151,7 @@ const SignUp: React.FC = () => {
 
   const getStatusColor = (status: PackageData["status"]) => {
     switch (status) {
-      case "CREADO":
+      case "CREATED":
         return "bg-blue-100 text-blue-800 border-blue-200";
       case "EN_TRANSITO":
         return "bg-yellow-100 text-yellow-800 border-yellow-200";
@@ -195,7 +162,7 @@ const SignUp: React.FC = () => {
 
   const getStatusText = (status: PackageData["status"]) => {
     switch (status) {
-      case "CREADO":
+      case "CREATED":
         return "Creado";
       case "EN_TRANSITO":
         return "En Tránsito";
@@ -435,7 +402,7 @@ const SignUp: React.FC = () => {
                         }`}
                       >
                         <Edit className="w-4 h-4" />
-                        {pkg.status === "CREADO" && "Marcar como En Tránsito"}
+                        {pkg.status === "CREATED" && "Marcar como En Tránsito"}
                         {pkg.status === "EN_TRANSITO" &&
                           "Marcar como Entregado"}
                         {pkg.status === "ENTREGADO" && "Entregado ✓"}

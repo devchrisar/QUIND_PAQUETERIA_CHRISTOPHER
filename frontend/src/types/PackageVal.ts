@@ -19,5 +19,5 @@ export const packageSchema = z.object({
     .min(10, "La dirección debe ser más detallada (mínimo 10 caracteres).")
     .max(250, "La dirección no puede exceder los 250 caracteres."),
   // Aunque el status no se edita en el formulario de creación, se incluye para validación
-  status: z.literal("CREADO"),
+  status: z.literal("CREATED"),
 });
