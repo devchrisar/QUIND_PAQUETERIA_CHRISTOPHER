@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { Package, MapPin, Clock, User, Navigation } from "lucide-react";
+import { Package, MapPin, Clock, User, Navigation, Truck, CheckCircle } from "lucide-react";
+import { toast } from "react-toastify";
 // Importación para los estilos del mapa
 import "leaflet/dist/leaflet.css";
 // Importaciones de React Leaflet
@@ -8,19 +9,29 @@ import { MapContainer, TileLayer, Polyline, Popup } from "react-leaflet";
 // Importación del marcador animado
 import DriftMarker from "react-leaflet-drift-marker";
 
+// Tipo para los datos del paquete
+interface PackageData {
+  id: string;
+  recipientName: string;
+  address: string;
+  status: string;
+  createdAt: string;
+  estimatedDelivery?: string;
+  currentLocation?: string;
+}
+
 const TrackDelivery = () => {
   const { packageId } = useParams<{ packageId: string }>();
+  
+  // Estado para datos reales del paquete
+  const [packageData, setPackageData] = useState<PackageData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // URL del backend real
+  const API_BASE_URL = "http://localhost:3001/api";
 
-  // ==================== DATOS DE EJEMPLO ====================
-  // Estado del paquete
-  const packageStatus = {
-    id: packageId || "TRK-789-456-123",
-    state: "En reparto",
-    recipient: "María González",
-    address: "Calle Principal 123, Ciudad, CP 28001",
-    estimatedDelivery: "2025-12-10, 14:00 - 16:00",
-  };
-
+  // ==================== DATOS SIMULADOS (mantener por ahora) ====================
+  
   // Puntos de la ruta (coordenadas [lat, lng])
   const routePath = [
     [40.4168, -3.7038], // Punto de origen (ej. centro de distribución)
@@ -70,7 +81,7 @@ const TrackDelivery = () => {
     },
   ];
 
-  // ==================== LÓGICA DEL MAPA ====================
+  // ==================== LÓGICA DEL MAPA (mantener simulado) ====================
   // Estado para la posición actual del repartidor (simulada)
   const [currentPosition, setCurrentPosition] = useState(routePath[3]);
   const [pathTaken, setPathTaken] = useState(routePath.slice(0, 4)); // Ruta recorrida hasta ahora
@@ -78,12 +89,9 @@ const TrackDelivery = () => {
   // Simula el movimiento del repartidor cada 5 segundos (solo para demostración)
   useEffect(() => {
     const interval = setInterval(() => {
-      // En una app real, aquí se obtendría la nueva ubicación de una API
-      // Para este ejemplo, alternamos entre dos puntos cercanos
       setCurrentPosition((prevPos) =>
         prevPos[0] === routePath[3][0] ? routePath[4] : routePath[3]
       );
-      // Simula que se va agregando un nuevo punto a la ruta recorrida
       setPathTaken((prev) =>
         prev.length < routePath.length
           ? [...prev, routePath[prev.length]]
@@ -94,8 +102,124 @@ const TrackDelivery = () => {
     return () => clearInterval(interval);
   }, [routePath]);
 
+  useEffect(() => {
+    const fetchPackageData = async () => {
+      if (!packageId) return;
+      
+      try {
+        setIsLoading(true);
+        const response = await fetch(`${API_BASE_URL}/paquetes/${packageId}`);
+        
+        if (!response.ok) {
+          throw new Error(`Error HTTP: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        setPackageData(data);
+      } catch (error) {
+        console.error("Error al cargar los datos del paquete:", error);
+        toast.error("Error al cargar los datos del paquete");
+        
+        setPackageData({
+          id: packageId,
+          recipientName: "Cargando...",
+          address: "Cargando...",
+          status: "CREADO",
+          createdAt: new Date().toISOString(),
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchPackageData();
+  }, [packageId]);
+
   // Opciones de estilo para la línea de la ruta
   const polylineOptions = { color: "#3b82f6", weight: 4, opacity: 0.7 };
+
+  // Función para obtener el texto del estado
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case "CREADO":
+        return "Creado";
+      case "EN_TRANSITO":
+        return "En Tránsito";
+      case "ENTREGADO":
+        return "Entregado";
+      default:
+        return status;
+    }
+  };
+
+  // Función para obtener el color del estado
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "CREADO":
+        return "text-blue-800 bg-blue-50";
+      case "EN_TRANSITO":
+        return "text-yellow-800 bg-yellow-50";
+      case "ENTREGADO":
+        return "text-green-800 bg-green-50";
+      default:
+        return "text-slate-800 bg-slate-50";
+    }
+  };
+
+  // Función para formatear fecha
+  const formatDate = (dateString: string) => {
+    try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString("es-ES", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    } catch (error) {
+      return dateString;
+    }
+  };
+
+  // Función para obtener el texto del estado para mostrar
+  const getStatusDisplay = (status: string) => {
+    switch (status) {
+      case "CREADO":
+        return "Preparando envío";
+      case "EN_TRANSITO":
+        return "En reparto";
+      case "ENTREGADO":
+        return "Entregado";
+      default:
+        return "Estado desconocido";
+    }
+  };
+
+  // Si está cargando
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 md:p-8 font-sans flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+          <p className="text-slate-600">Cargando información del paquete...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Si no hay datos del paquete
+  if (!packageData) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 md:p-8 font-sans flex items-center justify-center">
+        <div className="text-center">
+          <Package className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-slate-700">Paquete no encontrado</h2>
+          <p className="text-slate-500 mt-2">
+            El paquete con ID #{packageId} no existe o no se pudo cargar
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // ==================== RENDERIZADO ====================
   return (
@@ -107,32 +231,42 @@ const TrackDelivery = () => {
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <Package className="w-8 h-8 text-emerald-600" />
-                <span className="text-sm font-semibold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full">
-                  {packageStatus.state}
+                <span className={`text-sm font-semibold px-3 py-1 rounded-full ${getStatusColor(packageData.status)}`}>
+                  {getStatusDisplay(packageData.status)}
                 </span>
               </div>
               <h1 className="text-3xl md:text-4xl font-bold text-slate-900">
-                Paquete #{packageStatus.id}
+                Paquete #{packageData.id.substring(0, 12)}...
               </h1>
               <p className="text-slate-600 mt-2">
-                Estimado:{" "}
+                Creado:{" "}
                 <span className="font-semibold">
-                  {packageStatus.estimatedDelivery}
+                  {formatDate(packageData.createdAt)}
                 </span>
               </p>
+              {packageData.estimatedDelivery && (
+                <p className="text-slate-600 mt-1">
+                  Entrega estimada:{" "}
+                  <span className="font-semibold">
+                    {formatDate(packageData.estimatedDelivery)}
+                  </span>
+                </p>
+              )}
             </div>
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="flex items-center gap-2 text-slate-700">
                 <Navigation className="w-5 h-5" />
                 <span className="font-medium">
-                  Seguimiento en tiempo real activo
+                  {packageData.status === "EN_TRANSITO" 
+                    ? "Seguimiento en tiempo real activo" 
+                    : "Seguimiento de paquete"}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Sección 2: Mapa en Tiempo Real */}
+        {/* Sección 2: Mapa en Tiempo Real (SIMULADO) */}
         <div className="mb-8 bg-white rounded-2xl shadow-xl p-4 md:p-6">
           <h2 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
             <MapPin className="w-5 h-5" />
@@ -178,7 +312,7 @@ const TrackDelivery = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Sección 3: Línea de Tiempo (Ocupa 2 columnas) */}
+          {/* Sección 3: Línea de Tiempo (SIMULADA) */}
           <div className="lg:col-span-2">
             <div className="bg-white rounded-2xl shadow-xl p-6 md:p-8 h-full">
               <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
@@ -258,7 +392,7 @@ const TrackDelivery = () => {
             </div>
           </div>
 
-          {/* Sección 4: Información del Destinatario (Ocupa 1 columna) */}
+          {/* Sección 4: Información del Destinatario */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-2xl shadow-xl p-6 md:p-8 h-full">
               <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
@@ -271,7 +405,7 @@ const TrackDelivery = () => {
                     Destinatario
                   </h3>
                   <p className="text-lg font-bold text-slate-900">
-                    {packageStatus.recipient}
+                    {packageData.recipientName}
                   </p>
                 </div>
                 <div>
@@ -279,9 +413,40 @@ const TrackDelivery = () => {
                     Dirección de entrega
                   </h3>
                   <p className="text-slate-700 leading-relaxed">
-                    {packageStatus.address}
+                    {packageData.address}
                   </p>
                 </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                    Estado actual
+                  </h3>
+                  <div className={`px-3 py-2 rounded-lg inline-flex items-center gap-2 ${
+                    packageData.status === "CREADO" ? "bg-blue-100 text-blue-800" :
+                    packageData.status === "EN_TRANSITO" ? "bg-yellow-100 text-yellow-800" :
+                    "bg-green-100 text-green-800"
+                  }`}>
+                    {packageData.status === "CREADO" ? (
+                      <Package className="w-4 h-4" />
+                    ) : packageData.status === "EN_TRANSITO" ? (
+                      <Truck className="w-4 h-4" />
+                    ) : (
+                      <CheckCircle className="w-4 h-4" />
+                    )}
+                    <span className="font-medium">
+                      {getStatusText(packageData.status)}
+                    </span>
+                  </div>
+                </div>
+                {packageData.currentLocation && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                      Última ubicación registrada
+                    </h3>
+                    <p className="text-slate-700">
+                      {packageData.currentLocation}
+                    </p>
+                  </div>
+                )}
                 <div className="pt-6 border-t border-slate-200">
                   <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-2">
                     Notas
